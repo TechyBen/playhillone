@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>playhillone</title>
+<meta name="claude:search" content="A small 3D skateboarding game with a low-res PS1 look. A boy on a skateboard rolls down a steep seaside street of terracotta-roofed houses toward a long wooden pier over a teal sea; the player steers, tucks and drags a shoe to brake, aiming to stop as close to the end of the pier as possible without splashing in. Downhill racer, braking challenge.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap">
+<style>
+  /* Colours from the street: terracotta roofs, teal sea, sun-bleached concrete. One palette in both themes: it is a sunny afternoon either way. */
+  :root { color-scheme: light; --roof: #d9622f; --roof-d: #a8441d; --sea: #1f7f7b; --cream: #f6eedb; --ink: #23201c; --display: "Lilita One", "Trebuchet MS", sans-serif; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1f7f7b; color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+  #view { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; display: block; touch-action: none; }
+  .hud { position: fixed; top: 12px; left: 12px; display: flex; gap: 10px; align-items: stretch; pointer-events: none; }
+  .plate { background: var(--roof); color: var(--cream); border-radius: 6px; padding: 6px 12px; box-shadow: 0 3px 0 var(--roof-d); }
+  .plate b { font: 400 30px/1 var(--display); display: block; }
+  .plate small { font-size: 13px; opacity: 0.9; }
+  .meter { width: 110px; height: 10px; border-radius: 5px; background: rgba(0,0,0,0.25); margin-top: 8px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 100%; background: var(--cream); }
+  .meter.low i { background: #ffd34d; }
+  .best { position: fixed; top: 12px; right: 12px; background: rgba(246,238,219,0.92); border-radius: 6px; padding: 6px 12px; font-size: 13px; pointer-events: none; }
+  .best b { display: block; font: 400 18px/1.1 var(--display); color: var(--sea); }
+  #card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); background: var(--cream); border-radius: 10px; padding: 20px 22px; box-shadow: 0 6px 0 var(--roof-d), 0 16px 40px rgba(0,0,0,0.25); border-top: 10px solid var(--roof); }
+  #card[hidden] { display: none; }
+  #card h1 { font: 400 40px/1.05 var(--display); margin: 0 0 8px; color: var(--roof-d); }
+  #card p { margin: 0 0 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: 400 20px/1 var(--display); min-height: 46px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--sea); color: var(--cream); cursor: pointer; box-shadow: 0 3px 0 #13524f; }
+  button.alt { background: #e4d8bd; color: var(--ink); box-shadow: 0 3px 0 #bfb08f; font-size: 16px; }
+  button:focus-visible { outline: 3px solid #ffd34d; outline-offset: 2px; }
+  .keys { font-size: 13px; color: #5d564b; margin-top: 12px; }
+  kbd { background: #e4d8bd; border-radius: 3px; padding: 0 5px; font: 12px ui-monospace, monospace; }
+  .pad { position: fixed; bottom: 14px; display: flex; gap: 10px; }
+  .pad.l { left: 14px; } .pad.r { right: 14px; }
+  .pad button { width: 72px; height: 72px; padding: 0; border-radius: 50%; background: rgba(246,238,219,0.85); color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,0.25); font-size: 15px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .pad button.on { background: var(--roof); color: var(--cream); }
+  @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
+  .foot { position: fixed; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--cream); opacity: 0.85; white-space: nowrap; }
+  .foot a { color: var(--cream); }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="view" aria-label="A boy on a skateboard at the top of a steep street running down to a pier and the sea"></canvas>
+
+<div class="hud" aria-live="off">
+  <div class="plate"><b id="speed">0</b><small>km/h</small></div>
+  <div class="plate"><small>Shoe sole</small><div class="meter"><i id="sole"></i></div></div>
+  <div class="plate"><b id="dist">0</b><small>m to the pier end</small></div>
+</div>
+<div class="best"><small>Best stop</small><b id="best">none yet</b></div>
+
+<div id="card" role="dialog" aria-labelledby="cardTitle">
+  <h1 id="cardTitle">Down to the pier</h1>
+  <p id="cardText">Loading the hill…</p>
+  <div class="row"><button id="cardGo">Roll</button><button id="cardNew" class="alt" hidden>New pebbles</button></div>
+  <div class="keys"><kbd>←</kbd> <kbd>→</kbd> steer · <kbd>↓</kbd> drag shoe to brake · <kbd>↑</kbd> tuck for speed · <kbd>R</kbd> restart</div>
+</div>
+
+<div class="pad l"><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div>
+<div class="pad r"><button data-k="tuck">Tuck</button><button data-k="brake">Brake</button></div>
+<p class="foot">playhillone · <a href="https://github.com/TechyBen">TechyBen</a></p>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
